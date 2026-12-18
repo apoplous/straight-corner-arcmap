@@ -8,8 +8,10 @@ Add-in για **ArcMap 10.1** (Python) που μετακινεί μια κορυ
 
 ## Εγκατάσταση
 
+Κατέβασε το `.esriaddin` από την τελευταία έκδοση: [Releases ▸ Latest](../../releases/latest).
+
 1. Κλείσε το ArcMap.
-2. Κάνε διπλό κλικ στο `dist/straightcorner_vX.Y.esriaddin` και πάτα Install Add-In.
+2. Κάνε διπλό κλικ στο `straightcorner_vX.Y.esriaddin` και πάτα Install Add-In.
 3. Άνοιξε το ArcMap. Αν δεν φαίνεται το toolbar: Customize ▸ Toolbars ▸ Straight Corner.
 
 Πριν εγκαταστήσεις νέα έκδοση, αφαίρεσε την παλιά από Customize ▸ Add-In Manager (Delete this Add-In).
@@ -60,3 +62,7 @@ python tools/build.py --new-id   # νέο ID (το ArcMap το βλέπει ως
 και τρέξε το build. Τα αρχεία του `dist/` ονομάζονται με την έκδοση.
 
 Πρόσεξε: ο κώδικας τρέχει σε **Python 2.7** (ArcMap 10.1), άρα όχι f-strings και παρόμοια.
+
+## Άδεια χρήσης
+
+MIT, δες το `LICENSE`.
