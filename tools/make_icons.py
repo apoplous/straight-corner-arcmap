@@ -66,10 +66,27 @@ def readarea(path):
     c.line((8.0,8),(9.6,8),GRAY,1.3); c.arrowhead((11.0,8),(8.8,8),GRAY,2.6)
     c.rect((11.2,5.0),(15.0,11.0),WHITE,GRAY); c.line((13.1,6.3),(13.1,9.7),GRAY,1.0); c.save(path)
 
-names=dict(area_12=area12,area_a1=areaa1,straight=straight,slide=slide,guide=guide,clear=clear,readarea=readarea)
+def area_axis(path, vertical):
+    """Polygon with a pointed vertex and a red arrow showing the direction it moves.
+    vertical: notch on top, arrow up/down. horizontal: the same drawing turned 90 degrees."""
+    c=Cv()
+    BLUE_F=(150,195,240,255); BLUE_O=(40,100,200,255)
+    T=(lambda x,y:(x,y)) if vertical else (lambda x,y:(y,x))
+    def L(a,b,col,w): c.line(T(*a),T(*b),col,w)
+    c.poly([T(1.5,8.0),T(5.5,10.5),T(8,8),T(10.5,10.5),T(14.5,8.0),T(14.5,14.5),T(1.5,14.5)], BLUE_F)
+    L((1.5,14.5),(1.5,8.0),BLUE_O,1.0); L((14.5,14.5),(14.5,8.0),BLUE_O,1.0); L((1.5,14.5),(14.5,14.5),BLUE_O,1.0)
+    for a_,b_ in (((1.5,8.0),(5.5,10.5)),((5.5,10.5),(8,8)),((8,8),(10.5,10.5)),((10.5,10.5),(14.5,8.0))):
+        L(a_,b_,GRAY,1.3)
+    L((8,8),(8,3.2),RED,1.3)
+    c.arrowhead(T(8,0.9),T(8,4.4),RED,2.6)
+    c.dot(T(8,8),1.9,RED)
+    c.save(path)
+
+
+names=dict(area_12=area12,area_a1=areaa1,straight=straight,slide=slide,guide=guide,clear=clear,readarea=readarea,area_v=lambda p: area_axis(p,True),area_h=lambda p: area_axis(p,False))
 for n,f in names.items(): f('Images/%s.png'%n)
 import shutil; shutil.copy('Images/area_12.png','Images/icon.png')
-order=['readarea','area_12','area_a1','straight','slide','guide','clear']
+order=['readarea','area_12','area_a1','area_v','area_h','straight','slide','guide','clear']
 sheet=Image.new('RGBA',(len(order)*16*12+ (len(order)+1)*10, 16*12+20),(255,255,255,255))
 for i,n in enumerate(order):
     im=Image.open('Images/%s.png'%n).convert('RGBA').resize((192,192),Image.NEAREST)

@@ -8,7 +8,7 @@ import time
 import traceback
 import tempfile
 
-VERSION = "2.7"
+VERSION = "2.8"
 
 
 def _log(msg):
@@ -220,6 +220,76 @@ def compute_area_on_side(parts, pi, ri, iv, ie, spec, sr, cur_area):
     if (new[0] - n[0]) * u[0] + (new[1] - n[1]) * u[1] <= 0:
         raise UserError(u"\u039c\u03b5 \u03b1\u03c5\u03c4\u03ae \u03c4\u03b7\u03bd \u03c0\u03bb\u03b5\u03c5\u03c1\u03ac \u03b4\u03b5\u03bd \u03bc\u03c0\u03bf\u03c1\u03b5\u03af \u03bd\u03b1 \u03b2\u03b3\u03b5\u03b9 \u03b5\u03bc\u03b2\u03b1\u03b4\u03cc %.3f "
                         u"(\u03c4\u03bf \u03c3\u03b7\u03bc\u03b5\u03af\u03bf \u03b8\u03b1 \u03c0\u03b5\u03c1\u03bd\u03bf\u03cd\u03c3\u03b5 \u03c0\u03af\u03c3\u03c9 \u03b1\u03c0\u03cc \u03c4\u03bf \u03b3\u03b5\u03b9\u03c4\u03bf\u03bd\u03b9\u03ba\u03cc \u03c4\u03bf\u03c5)." % target)
+    check = _area_with(parts, pi, ri, iv, new, sr)
+    if abs(check - target) > 1e-6 * max(1.0, abs(target)):
+        raise UserError(u"\u0394\u03b5\u03bd \u03bc\u03c0\u03cc\u03c1\u03b5\u03c3\u03b1 \u03bd\u03b1 \u03c0\u03b5\u03c4\u03cd\u03c7\u03c9 \u03bc\u03b5 \u03b1\u03c3\u03c6\u03ac\u03bb\u03b5\u03b9\u03b1 \u03c4\u03bf \u03b5\u03bc\u03b2\u03b1\u03b4\u03cc %.3f. "
+                        u"\u0394\u03bf\u03ba\u03af\u03bc\u03b1\u03c3\u03b5 \u03bc\u03b9\u03ba\u03c1\u03cc\u03c4\u03b5\u03c1\u03b7 \u03b1\u03bb\u03bb\u03b1\u03b3\u03ae." % target)
+    return new
+
+
+def _orient(a, b, c):
+    v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return 0 if v == 0 else (1 if v > 0 else -1)
+
+
+def _on_segment(a, b, c):
+    return (min(a[0], b[0]) <= c[0] <= max(a[0], b[0])) and (min(a[1], b[1]) <= c[1] <= max(a[1], b[1]))
+
+
+def segments_touch(p1, p2, p3, p4):
+    """True if segments p1-p2 and p3-p4 cross or touch."""
+    o1, o2, o3, o4 = _orient(p1, p2, p3), _orient(p1, p2, p4), _orient(p3, p4, p1), _orient(p3, p4, p2)
+    if o1 != o2 and o3 != o4:
+        return True
+    return ((o1 == 0 and _on_segment(p1, p2, p3)) or (o2 == 0 and _on_segment(p1, p2, p4)) or
+            (o3 == 0 and _on_segment(p3, p4, p1)) or (o4 == 0 and _on_segment(p3, p4, p2)))
+
+
+def vertex_move_crosses(parts, pi, ri, iv, new):
+    """True if moving vertex iv to `new` makes one of its two sides cross or touch another side."""
+    ring = parts[pi][ri]
+    n = len(ring)
+    pts = list(ring)
+    pts[iv] = new
+    for e in ((iv - 1) % n, iv):                      # the two sides that moved
+        a, b = pts[e], pts[(e + 1) % n]
+        for pj, rings in enumerate(parts):
+            for rj, r in enumerate(rings):
+                m = len(r)
+                rp = pts if (pj == pi and rj == ri) else r
+                for f in range(m):
+                    if pj == pi and rj == ri and f in (e, (e - 1) % m, (e + 1) % m):
+                        continue                      # same side or direct neighbours
+                    if segments_touch(a, b, rp[f], rp[(f + 1) % m]):
+                        return True
+    return False
+
+
+def compute_area_axis(parts, pi, ri, iv, u, spec, sr, cur_area):
+    """Slide vertex iv along a fixed map direction u ((0,1) = north-south, (1,0) = east-west)
+    until the polygon area matches. No neighbouring side is involved."""
+    ring = parts[pi][ri]
+    n = len(ring)
+    if n < 3:
+        raise UserError(u"\u03a4\u03bf \u03c0\u03b5\u03c1\u03af\u03b3\u03c1\u03b1\u03bc\u03bc\u03b1 \u03ad\u03c7\u03b5\u03b9 \u03c0\u03bf\u03bb\u03cd \u03bb\u03af\u03b3\u03b1 \u03c3\u03b7\u03bc\u03b5\u03af\u03b1.")
+    p = ring[iv]
+    mode, val = spec
+    target = val if mode == "abs" else cur_area + val
+    if cur_area > 0 and abs(target - cur_area) > 0.25 * cur_area:
+        raise UserError(u"\u0397 \u03b1\u03bb\u03bb\u03b1\u03b3\u03ae \u03b5\u03af\u03bd\u03b1\u03b9 \u03c0\u03ac\u03bd\u03c9 \u03b1\u03c0\u03cc 25%% \u03c4\u03bf\u03c5 \u03b5\u03bc\u03b2\u03b1\u03b4\u03bf\u03cd (\u03c4\u03c9\u03c1\u03b9\u03bd\u03cc %.3f). \u03a4\u03bf \u03b5\u03c1\u03b3\u03b1\u03bb\u03b5\u03af\u03bf "
+                        u"\u03b5\u03af\u03bd\u03b1\u03b9 \u03b3\u03b9\u03b1 \u03bc\u03b9\u03ba\u03c1\u03bf\u03b1\u03bb\u03bb\u03b1\u03b3\u03ad\u03c2: \u03b4\u03bf\u03ba\u03af\u03bc\u03b1\u03c3\u03b5 \u03bc\u03b9\u03ba\u03c1\u03cc\u03c4\u03b5\u03c1\u03bf \u03b2\u03ae\u03bc\u03b1." % cur_area)
+    a0 = _area_with(parts, pi, ri, iv, p, sr)
+    a1 = _area_with(parts, pi, ri, iv, (p[0] + u[0], p[1] + u[1]), sr)
+    k = a1 - a0
+    if abs(k) < 1e-12:
+        raise UserError(u"\u03a4\u03bf \u03b5\u03bc\u03b2\u03b1\u03b4\u03cc \u03b4\u03b5\u03bd \u03bc\u03b5\u03c4\u03b1\u03b2\u03ac\u03bb\u03bb\u03b5\u03c4\u03b1\u03b9 \u03cc\u03c4\u03b1\u03bd \u03c4\u03bf \u03c3\u03b7\u03bc\u03b5\u03af\u03bf \u03ba\u03b9\u03bd\u03b5\u03af\u03c4\u03b1\u03b9 \u03c0\u03c1\u03bf\u03c2 \u03b1\u03c5\u03c4\u03ae \u03c4\u03b7\u03bd "
+                        u"\u03ba\u03b1\u03c4\u03b5\u03cd\u03b8\u03c5\u03bd\u03c3\u03b7 (\u03bf\u03b9 \u03b4\u03cd\u03bf \u03b3\u03b5\u03b9\u03c4\u03bf\u03bd\u03b9\u03ba\u03ad\u03c2 \u03c4\u03bf\u03c5 \u03ba\u03bf\u03c1\u03c5\u03c6\u03ad\u03c2 \u03b5\u03af\u03bd\u03b1\u03b9 \u03c3\u03c4\u03b7\u03bd \u03af\u03b4\u03b9\u03b1 \u03b5\u03c5\u03b8\u03b5\u03af\u03b1 \u03bc\u03b5 \u03b1\u03c5\u03c4\u03ae\u03bd), "
+                        u"\u03bf\u03c0\u03cc\u03c4\u03b5 \u03b4\u03b5\u03bd \u03c5\u03c0\u03ac\u03c1\u03c7\u03b5\u03b9 \u03bb\u03cd\u03c3\u03b7.")
+    t = (target - a0) / k
+    new = (p[0] + t * u[0], p[1] + t * u[1])
+    if vertex_move_crosses(parts, pi, ri, iv, new):
+        raise UserError(u"\u0393\u03b9\u03b1 \u03bd\u03b1 \u03b2\u03b3\u03b5\u03b9 \u03b5\u03bc\u03b2\u03b1\u03b4\u03cc %.3f \u03bf\u03b9 \u03c0\u03bb\u03b5\u03c5\u03c1\u03ad\u03c2 \u03c4\u03bf\u03c5 \u03c3\u03b7\u03bc\u03b5\u03af\u03bf\u03c5 \u03b8\u03b1 \u03b4\u03b9\u03b1\u03c3\u03c4\u03b1\u03c5\u03c1\u03ce\u03bd\u03bf\u03bd\u03c4\u03b1\u03bd \u03bc\u03b5 \u03ac\u03bb\u03bb\u03b7 "
+                        u"\u03c0\u03bb\u03b5\u03c5\u03c1\u03ac \u03c4\u03bf\u03c5 \u03c0\u03bf\u03bb\u03c5\u03b3\u03ce\u03bd\u03bf\u03c5. \u0394\u03bf\u03ba\u03af\u03bc\u03b1\u03c3\u03b5 \u03bc\u03b9\u03ba\u03c1\u03cc\u03c4\u03b5\u03c1\u03b7 \u03b1\u03bb\u03bb\u03b1\u03b3\u03ae \u03ae \u03ac\u03bb\u03bb\u03b7 \u03ba\u03b1\u03c4\u03b5\u03cd\u03b8\u03c5\u03bd\u03c3\u03b7." % target)
     check = _area_with(parts, pi, ri, iv, new, sr)
     if abs(check - target) > 1e-6 * max(1.0, abs(target)):
         raise UserError(u"\u0394\u03b5\u03bd \u03bc\u03c0\u03cc\u03c1\u03b5\u03c3\u03b1 \u03bd\u03b1 \u03c0\u03b5\u03c4\u03cd\u03c7\u03c9 \u03bc\u03b5 \u03b1\u03c3\u03c6\u03ac\u03bb\u03b5\u03b9\u03b1 \u03c4\u03bf \u03b5\u03bc\u03b2\u03b1\u03b4\u03cc %.3f. "
@@ -487,6 +557,33 @@ class ToolAreaAlong(_PickTool):
         ring[i2] = compute_area_on_side(ctx.parts, pi, ri, i2, i1, spec,
                                         ctx.geom.spatialReference, ctx.geom.area)
         ctx.write()
+
+
+class _AxisAreaTool(_PickTool):
+    """One click on a vertex. It slides along a fixed map direction until the area matches."""
+    axis = (0.0, 1.0)
+
+    def _click(self, x, y, button):
+        if button != 1:
+            self._picks = []
+            return
+        ctx = Ctx()
+        pi, ri, iv = nearest_vertex(ctx.parts, x, y)
+        spec = get_spec(ctx)
+        ring = ctx.parts[pi][ri]
+        ring[iv] = compute_area_axis(ctx.parts, pi, ri, iv, self.axis, spec,
+                                     ctx.geom.spatialReference, ctx.geom.area)
+        ctx.write()
+
+
+class ToolAreaVertical(_AxisAreaTool):
+    """Vertex moves north-south (map Y)."""
+    axis = (0.0, 1.0)
+
+
+class ToolAreaHorizontal(_AxisAreaTool):
+    """Vertex moves east-west (map X)."""
+    axis = (1.0, 0.0)
 
 
 # ----------------------------------------------------------- buttons / combo
